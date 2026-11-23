@@ -313,5 +313,6 @@ main.contenedor { padding: 2rem 0 3rem; }
   color: var(--color-texto); background: var(--color-superficie);
   border: 1.5px solid var(--color-borde); border-radius: var(--radio);
 }
-.buscador input[type="search"] { flex: 1 1 220px; }
 .buscador input:focus, .buscador select:focus { outline: none; border-color: var(--color-acento); }
+.buscador .form-input  { flex: 1 1 220px; width: auto; }
+.buscador .form-select { flex: 0 1 210px; width: auto; }

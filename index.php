@@ -48,39 +48,50 @@ function mostrarEvento(array $ev): string
 }
 
 // ---------- Eventos desde MySQL (solo los del usuario) ----------
-// ---------- Búsqueda (P9) ----------
-$buscar          = trim($_GET['buscar'] ?? '');          // texto a buscar en el título
-$categoriaFiltro = (int) ($_GET['categoria'] ?? 0);      // 0 = todas las categorías
-$hayFiltro       = ($buscar !== '' || $categoriaFiltro > 0);
+// ---------- Búsqueda (P9): lee lo que se busca ----------
+$q           = mb_substr(trim($_GET['q'] ?? ''), 0, 60);   // texto, máximo 60 caracteres
+$categoriaId = (int) ($_GET['categoria'] ?? 0);            // 0 = todas
+$categorias  = [];
+$buscando    = false;
 
 require_once 'conexion.php';
 try {
-  // Siempre solo los eventos del usuario; los filtros se agregan SOLO si hay búsqueda
-  $sql   = 'SELECT e.id, e.titulo, e.fecha, e.hora, e.descripcion,
-                   c.nombre AS categoria
-              FROM eventos e
-              JOIN categorias c ON c.id = e.categoria_id
-             WHERE e.usuario_id = ?';
-  $tipos = 'i';
-  $datos = [$usuarioId];
-
-  if ($buscar !== '') {
-    $sql   .= ' AND e.titulo LIKE ?';
-    $tipos .= 's';
-    // El % va en la VARIABLE, no pegado en el SQL. addcslashes() hace que un % o _
-    // escrito por el usuario se busque como letra normal y no como comodín.
-    $datos[] = '%' . addcslashes($buscar, '%_\\') . '%';
+  // Las categorías del filtro (igual que el <select> de registrar.php en P5)
+  $categorias = $mysqli->query('SELECT id, nombre FROM categorias ORDER BY nombre')->fetch_all(MYSQLI_ASSOC);
+  $idsValidos = array_map('intval', array_column($categorias, 'id'));
+  if (!in_array($categoriaId, $idsValidos, true)) {
+    $categoriaId = 0;                                      // una categoría inventada = todas
   }
-  if ($categoriaFiltro > 0) {
-    $sql   .= ' AND e.categoria_id = ?';
-    $tipos .= 'i';
-    $datos[] = $categoriaFiltro;
-  }
-  $sql .= ' ORDER BY e.fecha, e.hora';
+  $buscando = ($q !== '' || $categoriaId !== 0);
 
-  // JOIN: une cada evento con su categoría para traer el NOMBRE
+  // Arma la consulta por piezas: condiciones (con ?), sus tipos y sus valores
+  $condiciones = ['e.usuario_id = ?'];                     // SIEMPRE: solo mis eventos (P8)
+  $tipos       = 'i';
+  $valores     = [$usuarioId];
+
+  if ($q !== '') {
+    // % y _ son comodines de LIKE: se escapan para buscarlos como texto normal
+    $patron = '%' . addcslashes($q, '%_\\') . '%';
+    $condiciones[] = '(e.titulo LIKE ? OR e.descripcion LIKE ?)';
+    $tipos      .= 'ss';
+    $valores[]   = $patron;
+    $valores[]   = $patron;
+  }
+  if ($categoriaId !== 0) {
+    $condiciones[] = 'e.categoria_id = ?';
+    $tipos      .= 'i';
+    $valores[]   = $categoriaId;
+  }
+
+  // implode une NUESTRAS piezas fijas; los datos del usuario solo viajan por los ?
+  $sql = 'SELECT e.id, e.titulo, e.fecha, e.hora, e.descripcion,
+                 c.nombre AS categoria
+            FROM eventos e
+            JOIN categorias c ON c.id = e.categoria_id
+           WHERE ' . implode(' AND ', $condiciones) . '
+           ORDER BY e.fecha, e.hora';
   $stmt = $mysqli->prepare($sql);
-  $stmt->bind_param($tipos, ...$datos);
+  $stmt->bind_param($tipos, ...$valores);                  // ... reparte el arreglo en argumentos
   $stmt->execute();
   $eventos = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);   // arreglo de arreglos asociativos
   $stmt->close();
@@ -88,7 +99,7 @@ try {
   // GROUP BY: cuántos eventos tiene cada categoría (LEFT JOIN: incluye las de 0)
   // El filtro va en el ON para que también aparezcan las categorías con 0.
   $stmt = $mysqli->prepare(
-    'SELECT c.id, c.nombre, COUNT(e.id) AS total
+    'SELECT c.nombre, COUNT(e.id) AS total
        FROM categorias c
        LEFT JOIN eventos e ON e.categoria_id = c.id AND e.usuario_id = ?
       GROUP BY c.id, c.nombre
@@ -165,10 +176,10 @@ elseif (($_GET['error'] ?? '') === '1')  { $aviso = 'No se pudo completar la acc
       <div>
         <h1 class="page__title">Mis eventos</h1>
         <p class="page__subtitle">
-          <?php if ($hayFiltro): ?>
-            <?= $total ?> <?= $total === 1 ? 'resultado' : 'resultados' ?>
+          <?php if ($buscando): ?>
+            <?= count($eventos) ?> resultado<?= count($eventos) === 1 ? '' : 's' ?><?= $q !== '' ? ' para «' . e($q) . '»' : '' ?>
           <?php else: ?>
-            <?= $total ?> <?= $total === 1 ? 'evento registrado' : 'eventos registrados' ?>
+            <?= count($eventos) ?> eventos registrados
           <?php endif; ?>
         </p>
       </div>
@@ -182,33 +193,34 @@ elseif (($_GET['error'] ?? '') === '1')  { $aviso = 'No se pudo completar la acc
       <?php endforeach; ?>
     </p>
 
-    <!-- Buscador: method="get" manda el texto a esta misma página -->
-    <form method="get" action="index.php" class="buscador" role="search">
-      <input type="search" name="buscar" maxlength="120"
-             placeholder="Buscar evento por título..."
-             value="<?= e($buscar) ?>" aria-label="Buscar evento por título">
-      <select name="categoria" aria-label="Filtrar por categoría">
+    <!-- Buscador: method="get" manda q y categoria a esta misma página (buscar = pedir, no cambiar) -->
+    <form class="buscador" method="get" action="index.php" role="search">
+      <input class="form-input" type="search" name="q" value="<?= e($q) ?>" maxlength="60"
+             placeholder="Buscar en título o descripción…" aria-label="Buscar eventos">
+      <select class="form-select" name="categoria" aria-label="Filtrar por categoría">
         <option value="0">Todas las categorías</option>
-        <?php foreach ($resumen as $r): ?>
-          <option value="<?= (int) $r['id'] ?>" <?= $categoriaFiltro === (int) $r['id'] ? 'selected' : '' ?>><?= e($r['nombre']) ?></option>
+        <?php foreach ($categorias as $cat): ?>
+          <option value="<?= (int) $cat['id'] ?>" <?= $categoriaId === (int) $cat['id'] ? 'selected' : '' ?>>
+            <?= e($cat['nombre']) ?>
+          </option>
         <?php endforeach; ?>
       </select>
-      <button type="submit" class="btn-primary btn-sm">Buscar</button>
-      <?php if ($hayFiltro): ?>
-        <a href="index.php" class="btn-secondary btn-sm">Limpiar</a>
+      <button type="submit" class="btn-primary">Buscar</button>
+      <?php if ($buscando): ?>
+        <a href="index.php" class="btn-secondary">Limpiar</a>
       <?php endif; ?>
     </form>
 
-    <!-- Lista O estado vacío, nunca los dos -->
-    <?php if (empty($eventos)): ?>
+    <!-- Sin resultados / sin eventos / lista: nunca dos a la vez -->
+    <?php if (empty($eventos) && $buscando): ?>
     <div class="empty-state">
-      <?php if ($hayFiltro): ?>
-        <p>Sin resultados para tu búsqueda.</p>
-        <a href="index.php" class="btn-secondary">Ver todos mis eventos</a>
-      <?php else: ?>
-        <p>Aún no tienes eventos registrados.</p>
-        <a href="registrar.php" class="btn-primary">Registrar el primero</a>
-      <?php endif; ?>
+      <p>Sin resultados para tu búsqueda.</p>
+      <a href="index.php" class="btn-secondary">Ver todos mis eventos</a>
+    </div>
+    <?php elseif (empty($eventos)): ?>
+    <div class="empty-state">
+      <p>Aún no tienes eventos registrados.</p>
+      <a href="registrar.php" class="btn-primary">Registrar el primero</a>
     </div>
     <?php else: ?>
     <section class="card-list" aria-label="Lista de eventos">
