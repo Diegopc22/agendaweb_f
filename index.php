@@ -154,6 +154,7 @@ elseif (($_GET['error'] ?? '') === '1')  { $aviso = 'No se pudo completar la acc
         <nav class="nav">
           <span class="nav__link">Hola, <?= e($usuarioNombre) ?></span>
           <a href="index.php" class="nav__link is-active">Mis eventos</a>
+          <a href="explorar.php" class="nav__link">Explorar</a>
           <a href="registrar.php" class="nav__link">Nuevo evento</a>
           <a href="logout.php" class="nav__link">Salir</a>
         </nav>

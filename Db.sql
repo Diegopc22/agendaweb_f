@@ -1,32 +1,21 @@
 -- ============================================================
--- db.sql · esquema COMPLETO desde cero (P3 + P5 + P8)
--- Tablas: categorias, usuarios, eventos
+-- db.sql · esquema de AgendaWeb (categorias, usuarios, eventos)
+-- SEGURO: usa IF NOT EXISTS, no borra tablas ni datos. Se puede
+-- ejecutar varias veces.
 --
--- LOCAL:    ejecuta todo, incluidas las dos primeras líneas.
--- DOMCLOUD: NO uses CREATE DATABASE ni USE. Selecciona tu base en
---           phpMyAdmin y pega desde "DROP TABLE IF EXISTS eventos;"
+-- Selecciona tu base de datos en phpMyAdmin (o ejecuta antes
+-- "USE nombre_de_tu_base;") y pega todo este archivo.
 -- ============================================================
-CREATE DATABASE IF NOT EXISTS agenda CHARACTER SET utf8mb4;
-USE agenda;
 
--- 1) Borrar lo anterior (primero eventos, porque depende de las otras)
-DROP TABLE IF EXISTS eventos;
-DROP TABLE IF EXISTS usuarios;
-DROP TABLE IF EXISTS categorias;
-DROP TABLE IF EXISTS eventos_respaldo;
-DROP TABLE IF EXISTS eventos_respaldo_p8;
-
--- 2) Categorías
-CREATE TABLE categorias (
+CREATE TABLE IF NOT EXISTS categorias (
   id     INT AUTO_INCREMENT PRIMARY KEY,
   nombre VARCHAR(50) NOT NULL UNIQUE
 ) CHARACTER SET utf8mb4;
 
-INSERT INTO categorias (id, nombre) VALUES
+INSERT IGNORE INTO categorias (id, nombre) VALUES
   (1, 'Trabajo'), (2, 'Personal'), (3, 'Estudio'), (4, 'Ocio / Deporte');
 
--- 3) Usuarios
-CREATE TABLE usuarios (
+CREATE TABLE IF NOT EXISTS usuarios (
   id         INT AUTO_INCREMENT PRIMARY KEY,
   nombre     VARCHAR(80)  NOT NULL,
   correo     VARCHAR(120) NOT NULL UNIQUE,
@@ -34,8 +23,7 @@ CREATE TABLE usuarios (
   creado_en  DATETIME     DEFAULT CURRENT_TIMESTAMP
 ) CHARACTER SET utf8mb4;
 
--- 4) Eventos: cada uno con dueño (usuario) y categoría
-CREATE TABLE eventos (
+CREATE TABLE IF NOT EXISTS eventos (
   id           INT AUTO_INCREMENT PRIMARY KEY,
   usuario_id   INT          NOT NULL,
   titulo       VARCHAR(120) NOT NULL,

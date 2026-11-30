@@ -1,2 +1,3 @@
 # Credenciales: NUNCA se suben a Git
 conexion.php
+.env

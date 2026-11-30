@@ -1,0 +1,6 @@
+{
+  "name": "AgendaWeb",
+  "description": "Aplicación web personal de una sola página para gestionar eventos en el navegador con localStorage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
